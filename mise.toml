@@ -1,0 +1,56 @@
+[tasks.build]
+description = "Build MonitorBar.app into ~/Applications (SwiftPM + bundle assembly)"
+run = "packaging/build.sh"
+
+[tasks.app]
+description = "Rebuild and (re)launch MonitorBar.app"
+run = """
+packaging/build.sh
+pkill -f 'MacOS/MonitorBar' || true
+sleep 1
+open ~/Applications/MonitorBar.app
+"""
+
+[tasks.dist]
+description = "Build a shareable universal zip of MonitorBar.app into dist/ (ad-hoc signed unless CODESIGN_IDENTITY is set)"
+run = """
+UNIVERSAL=1 SHARED=1 CODESIGN_IDENTITY="${CODESIGN_IDENTITY:--}" packaging/build.sh dist/MonitorBar.app
+ditto -c -k --keepParent dist/MonitorBar.app dist/MonitorBar.zip
+rm -rf dist/MonitorBar.app
+echo "dist/MonitorBar.zip"
+"""
+
+[tasks.icon]
+description = "Regenerate packaging/MonitorBar.icns from render-icon.swift"
+run = "packaging/make-icns.sh"
+
+[tasks.status]
+description = "Show the screens MonitorBar sees, what it can set on each, and the saved match points"
+run = "swift build -c release -q && .build/release/MonitorBar --status"
+
+[tasks.state]
+description = "Show what MonitorBar has saved (follow setting, match points)"
+run = "cat ~/Library/Application\\ Support/MonitorBar/state.json | python3 -m json.tool"
+
+[tasks.test]
+description = "Build, then run the end-to-end suite (real app vs. screens in a file; no real screen changes)"
+run = """
+packaging/build.sh
+tests/e2e.sh
+"""
+
+[tasks.demo]
+description = "Start MonitorBar with three made-up screens, for screenshots"
+run = "tests/demo.sh"
+
+[tasks.release]
+description = "Tag and push a release; GitHub Actions builds and publishes it (usage: mise run release 1.2.0)"
+run = "packaging/release.sh"
+
+[tasks.release-local]
+description = "Build and publish a release from this Mac with gh (usage: mise run release-local 1.2.0)"
+run = "packaging/release.sh --local"
+
+[tasks.release-secrets]
+description = "Store the Developer ID and notarization secrets the release workflow uses"
+run = "packaging/release-secrets.sh"

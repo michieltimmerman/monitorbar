@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build (universal)
+        run: UNIVERSAL=1 packaging/build.sh
+
+      - name: Smoke test the built binary
+        run: |
+          ~/Applications/MonitorBar.app/Contents/MacOS/MonitorBar --version
+          ~/Applications/MonitorBar.app/Contents/MacOS/MonitorBar --help
+
+      # The runner's screen is no monitor to speak of, so --status runs against
+      # screens in a file, with a throwaway state file and override folder.
+      - name: Self-check (--status)
+        run: |
+          t=$(mktemp -d)
+          mkdir -p "$t/home" "$t/overrides"
+          cat > "$t/screens.json" <<'JSON'
+          {"screens": [
+            {"key": "610-a04f-0", "name": "Built-in Retina Display", "builtin": true, "levels": {"system": 0.5}},
+            {"key": "10ac-a151-0", "name": "Side 25", "vendor": 4268, "model": 41297, "transport": "DisplayPort",
+             "levels": {"backlight": 0.4, "contrast": 0.75}}
+          ]}
+          JSON
+          env -i HOME="$t/home" PATH=/usr/bin:/bin \
+            MONITORBAR_FAKE_DISPLAYS="$t/screens.json" MONITORBAR_STATE="$t/state.json" \
+            MONITORBAR_OVERRIDES_DIR="$t/overrides" \
+            ~/Applications/MonitorBar.app/Contents/MacOS/MonitorBar --status
+
+      # The real app binary against screens in a file; needs no monitor.
+      - name: End-to-end tests
+        run: tests/e2e.sh
