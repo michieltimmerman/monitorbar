@@ -92,6 +92,12 @@ with a Dell G3223Q on the Mac's HDMI port and a Dell U2520D on USB-C.
 13. **Tests never reach the network.** `tests/e2e.sh` points
     `MONITORBAR_UPDATE_URL` at a file and sets `MONITORBAR_OPEN_DRY_RUN`.
 
+14. **CI compiles with an older Swift than this Mac.** The `macos-15` runner
+    used Xcode 16.4 (Swift 6.1) on 2026-12-15 and gave up type-checking a
+    `Binding(get:set:)` written inline in a view builder, which Swift 6.4
+    compiles. Bindings and computed labels go in typed helpers outside the
+    builder.
+
 ## Not built yet
 
 - No notification of any kind (GcloudBar announces a new release with one).

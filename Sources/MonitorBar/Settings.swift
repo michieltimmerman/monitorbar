@@ -72,6 +72,14 @@ private struct ArgumentNote: View {
 private struct GeneralSettings: View {
     @ObservedObject var monitor: Monitor
 
+    /// Kept out of the view builder: an older compiler is slow on it there.
+    private var updateLine: String {
+        if let status = monitor.updateStatus { return status }
+        if let update = monitor.availableUpdate { return "\(update.version) is available" }
+        if let checked = monitor.state.lastUpdateCheck { return "Checked \(clock(checked))" }
+        return "Not checked yet"
+    }
+
     var body: some View {
         Form {
             Section {
@@ -127,9 +135,7 @@ private struct GeneralSettings: View {
                 ArgumentNote(flag: "--check-updates", active: overrides.checkUpdates != nil)
                 LabeledContent("MonitorBar \(Updates.currentVersion)") {
                     HStack {
-                        Text(monitor.updateStatus ?? monitor.availableUpdate.map { "\($0.version) is available" }
-                             ?? monitor.state.lastUpdateCheck.map { "Checked \(clock($0))" } ?? "Not checked yet")
-                            .foregroundStyle(.secondary)
+                        Text(updateLine).foregroundStyle(.secondary)
                         if let u = monitor.availableUpdate {
                             Button("Release page") { Updates.open(u.page) }
                         }
@@ -172,14 +178,25 @@ private struct ScreenSettings: View {
         .formStyle(.grouped)
     }
 
+    // The bindings and labels below are spelled out with their types, outside
+    // the view builders: Swift 6.1 (Xcode 16, which CI uses) gives up on
+    // type-checking them inline.
+
+    private func levelBinding(_ screen: Screen, _ control: Control) -> Binding<Double> {
+        Binding<Double>(
+            get: { () -> Double in
+                let current = monitor.screens.first { $0.key == screen.key }
+                return current?.levels[control] ?? 0
+            },
+            set: { (level: Double) in monitor.set(screen.key, control, level) }
+        )
+    }
+
     private func level(_ screen: Screen, _ control: Control) -> some View {
         Group {
             LabeledContent(control.label) {
                 HStack {
-                    Slider(value: Binding(
-                        get: { monitor.screens.first { $0.key == screen.key }?.levels[control] ?? 0 },
-                        set: { monitor.set(screen.key, control, $0) }
-                    ), in: 0...1)
+                    Slider(value: levelBinding(screen, control), in: 0...1)
                     .frame(width: 220)
                     Text(percent(screen.levels[control] ?? 0)).monospacedDigit()
                         .frame(width: 44, alignment: .trailing)
@@ -193,14 +210,28 @@ private struct ScreenSettings: View {
     }
 
     /// 0 automatic, 1 computer monitor, 2 television.
+    private func roleBinding(_ screen: Screen) -> Binding<Int> {
+        Binding<Int>(
+            get: { () -> Int in
+                guard let television = screen.roleOverride else { return 0 }
+                return television ? 2 : 1
+            },
+            set: { (choice: Int) in
+                let television: Bool? = choice == 0 ? nil : (choice == 2)
+                monitor.setRole(screen.key, television: television)
+            }
+        )
+    }
+
+    private func automaticLabel(_ screen: Screen) -> String {
+        guard let television = screen.television else { return "Automatic" }
+        return "Automatic (now: " + (television ? "television" : "computer monitor") + ")"
+    }
+
     private func role(_ screen: Screen) -> some View {
         Group {
-            Picker("macOS treats it as", selection: Binding(
-                get: { screen.roleOverride.map { $0 ? 2 : 1 } ?? 0 },
-                set: { monitor.setRole(screen.key, television: $0 == 0 ? nil : $0 == 2) }
-            )) {
-                Text(screen.television.map { "Automatic (now: \($0 ? "television" : "computer monitor"))" }
-                    ?? "Automatic").tag(0)
+            Picker("macOS treats it as", selection: roleBinding(screen)) {
+                Text(automaticLabel(screen)).tag(0)
                 Text("Computer monitor").tag(1)
                 Text("Television").tag(2)
             }

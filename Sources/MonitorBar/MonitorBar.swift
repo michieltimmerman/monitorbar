@@ -626,6 +626,17 @@ private struct ScreenRow: View {
     @ObservedObject var monitor: Monitor
     let screen: Screen
 
+    /// Typed and outside the view builder: Swift 6.1 is slow on it inline.
+    private func binding(_ control: Control) -> Binding<Double> {
+        Binding<Double>(
+            get: { () -> Double in
+                let current = monitor.screens.first { $0.key == screen.key }
+                return current?.levels[control] ?? 0
+            },
+            set: { (level: Double) in monitor.set(screen.key, control, level) }
+        )
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
@@ -639,10 +650,7 @@ private struct ScreenRow: View {
                 Text(screen.summary).font(.caption).foregroundStyle(.secondary)
             }
             if let control = screen.primary {
-                Slider(value: Binding(
-                    get: { monitor.screens.first { $0.key == screen.key }?.levels[control] ?? 0 },
-                    set: { monitor.set(screen.key, control, $0) }
-                ), in: 0...1)
+                Slider(value: binding(control), in: 0...1)
                 .controlSize(.small)
             } else {
                 Text("Its brightness can't be set from here")
