@@ -6,6 +6,7 @@
 //   DDC.swift        the monitor's own controls over the display cable
 //   Matching.swift   match points and the line through them
 //   Role.swift       television or computer monitor (Night Shift, True Tone)
+//   HDR.swift        switching High Dynamic Range for a screen
 //   Settings.swift   the Settings window
 //   Arguments.swift  command-line arguments
 //   Updates.swift    the daily look for a newer release
@@ -175,6 +176,8 @@ final class Monitor: ObservableObject {
     @Published var roleNote: String?
     /// Controls (by slot) whose last write the screen ignored.
     @Published var refused: Set<String> = []
+    /// Screens whose HDR switch macOS didn't take.
+    @Published var hdrRefused: Set<String> = []
     /// The outcome of the last update check, shown in Settings.
     @Published var updateStatus: String?
     @Published var whiteScreens = false {
@@ -470,6 +473,21 @@ final class Monitor: ObservableObject {
     }
 
     /// television: true or false writes the override, nil removes it.
+    /// As the switch in System Settings → Displays. The screen then changes the
+    /// control its brightness goes through, so it is read again.
+    func setHDR(_ key: String, _ on: Bool) {
+        guard let i = screens.firstIndex(where: { $0.key == key }), screens[i].hdrSwitch else { return }
+        let took = backend.setHDR(screens[i], on)
+        debug("hdr \(key) \(on ? "on" : "off"): \(took ? "switched" : "refused")")
+        if took {
+            hdrRefused.remove(key)
+            screens[i].hdr = on
+        } else {
+            hdrRefused.insert(key)
+        }
+        discoverSoon()
+    }
+
     func setRole(_ key: String, television: Bool?) {
         guard let screen = screens.first(where: { $0.key == key }) else { return }
         roleNote = "Waiting for an administrator…"
@@ -528,6 +546,7 @@ final class Monitor: ObservableObject {
             case "reset-gains" where words.count == 2: resetGains(words[1])
             case "role" where words.count == 3:
                 setRole(words[1], television: words[2] == "tv" ? true : words[2] == "monitor" ? false : nil)
+            case "hdr" where words.count == 3: setHDR(words[1], words[2] == "on")
             case "white" where words.count == 2: whiteScreens = words[1] == "on"
             case "rescan": discover()
             case "check-updates": checkForUpdates()
@@ -597,6 +616,15 @@ private func printStatus() -> Int32 {
         print("\n\(s.name)\(s.builtin ? " (built-in, the others follow it)" : "")")
         print("  id          \(s.key)")
         if !s.summary.isEmpty { print("  connection  \(s.summary)") }
+        if s.hdrSwitch || s.peakNits != nil {
+            var parts: [String] = []
+            if s.hdrSwitch { parts.append(s.hdr ? "on" : "off") }
+            if let peak = s.peakNits {
+                parts.append("the monitor reports a peak of \(Int(peak.rounded())) nits"
+                    + (peak < HDRMode.littleToGainBelow ? " (little to gain)" : ""))
+            }
+            print("  HDR         \(parts.joined(separator: ", "))")
+        }
         if !s.builtin {
             let role = s.television.map { $0 ? "television" : "computer monitor" } ?? "unknown"
             let override = s.roleOverride.map { " (override file: \($0 ? "television" : "computer monitor"))" } ?? ""

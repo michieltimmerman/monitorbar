@@ -26,6 +26,9 @@ enum DDC {
         var serial = 0
         /// "HDMI" or "DisplayPort": what the cable carries at the monitor's end.
         var transport: String?
+        /// The brightest the monitor says it can show, in nits; nil when it
+        /// reports none.
+        var peakNits: Double?
         var service: CFTypeRef?
     }
 
@@ -52,6 +55,11 @@ enum DDC {
                 port.vendor = product["LegacyManufacturerID"] as? Int ?? 0
                 port.model = product["ProductID"] as? Int ?? 0
                 port.serial = product["SerialNumber"] as? Int ?? 0
+                // 16.16 fixed point, from the monitor's HDR metadata.
+                if let luminance = attributes["Luminance"] as? [String: Any],
+                   let peak = luminance["Max"] as? Int, peak > 0 {
+                    port.peakNits = Double(peak) / 65536
+                }
                 if let transport = property(entry, "Transport") as? [String: Any],
                    let end = transport["Downstream"] as? String {
                     port.transport = end == "DP" ? "DisplayPort" : end

@@ -28,7 +28,7 @@ cat > "$T/screens.json" <<'JSON'
   {"key": "10ac-4288-0", "name": "Studio 32", "vendor": 4268, "model": 17032, "transport": "HDMI",
    "television": true, "levels": {"backlight": 0.48, "contrast": 0.75, "red": 1.0, "green": 1.0, "blue": 1.0}},
   {"key": "10ac-a151-0", "name": "Side 25", "vendor": 4268, "model": 41297, "transport": "DisplayPort",
-   "hdr": true, "levels": {"system": 0.42}}
+   "hdr": true, "hdrSwitch": true, "peakNits": 418, "levels": {"system": 0.42}}
 ]}
 JSON
 cat > "$T/state.json" <<'JSON'

@@ -65,6 +65,8 @@ points_are() { test "$(points)" = "$1"; }
 # st <key>: a value from the state file; state_has <key>: it is there.
 st() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$T/state.json" "$1" 2>/dev/null; }
 state_has() { test -n "$(st "$1")"; }
+# hdr_of <screen>: whether the screens file says HDR is on.
+hdr_of() { python3 -c 'import json,sys; print([s.get("hdr") for s in json.load(open(sys.argv[1]))["screens"] if s["key"] == sys.argv[2]][0])' "$T/screens.json" "$1" 2>/dev/null; }
 follow_saved() { python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1])).get("follow")).lower())' "$T/state.json" 2>/dev/null; }
 override() { /usr/libexec/PlistBuddy -c 'Print :DisplayIsTV' "$T/overrides/DisplayVendorID-10ac/DisplayProductID-4288" 2>/dev/null; }
 override_is() { test "$(override)" = "$1"; }
@@ -86,7 +88,7 @@ SCREENS='{"screens": [
    "television": true,
    "levels": {"backlight": 0.4, "contrast": 0.75, "red": 1.0, "green": 0.9, "blue": 0.8}},
   {"key": "10ac-a151-0", "name": "DELL U2520D", "vendor": 4268, "model": 41297, "transport": "DisplayPort",
-   "hdr": true, "levels": {"system": 0.3}}
+   "hdr": true, "hdrSwitch": true, "peakNits": 417.7, "levels": {"system": 0.3}}
 ]}'
 
 scenario() { # scenario <title> [state.json] [screens.json]
@@ -134,6 +136,7 @@ expect "--follow takes on or off only" test $? -eq 2
 STATUS=$(run_app --status 2> /dev/null)
 expect "--status lists every screen" bash -c "grep -c 'id          ' <<< '$STATUS' | grep -qx 3"
 expect "  … says which control is the brightness" bash -c "grep -q 'Backlight (monitor)  40%  ← brightness' <<< '$STATUS'"
+expect "  … whether HDR is on, and what the monitor says it is worth" bash -c "grep -q 'HDR         on, the monitor reports a peak of 418 nits (little to gain)' <<< '$STATUS'"
 expect "  … and what macOS takes the HDMI monitor for" bash -c "grep -q 'macOS role  television' <<< '$STATUS'"
 printf '{"screens": []}' > "$T/screens.json"
 (run_app --status > /dev/null 2>&1)   # a subshell: run_app execs
@@ -279,6 +282,19 @@ expect "  … and the monitor did keep it" level_is $SIDE backlight 0.4
 send "set $SIDE contrast 70"
 eventually 3 "a control that isn't locked still works" level_is $SIDE contrast 0.7
 expect "  … and is not reported as refused" not logged "contrast 70% (refused"
+stop
+
+scenario "High Dynamic Range can be switched per screen"
+start
+send "hdr $SIDE off"
+eventually 3 "HDR is switched off for the side monitor" logged "hdr $SIDE off: switched"
+expect "  … at the screen" test "$(hdr_of $SIDE)" = "False"
+send "hdr $SIDE on"
+eventually 3 "and on again" logged "hdr $SIDE on: switched"
+expect "  … at the screen" test "$(hdr_of $SIDE)" = "True"
+send "hdr $BIG on"
+sleep 1
+expect "a screen macOS has no HDR switch for is left alone" not logged "hdr $BIG on: "
 stop
 
 scenario "the Settings window"

@@ -96,6 +96,14 @@ macOS, the monitor's backlight, contrast, and the red, green and blue gains,
 with a button that puts the gains back to full. If a screen ignores a setting,
 it says so under the slider.
 
+A screen macOS can send HDR to also has a **High Dynamic Range** switch, the
+same one as in System Settings → Displays. Under it MonitorBar says what the
+monitor reports as its peak brightness. Below 500 nits HDR adds little: the
+highlights are hardly brighter than the monitor's ordinary white, while a
+monitor in HDR often locks its own picture settings and can show ordinary
+colours too saturated. Switching HDR changes the way the screen's brightness
+is set, so it needs match points for each state.
+
 Settings are kept in `~/Library/Application Support/MonitorBar/state.json`.
 
 ### Command-line arguments
@@ -137,9 +145,11 @@ reconnects. "Automatic" removes the setting again.
 |---|---|---|
 | macOS brightness | The built-in display, and an external screen while macOS offers a brightness slider for it (it does in HDR mode) | The private DisplayServices framework |
 | DDC/CI | A monitor's backlight, contrast and colour gains | IOKit's `IOAVService`, over the display cable |
+| HDR switch | An external screen macOS has HDR modes for | The private MonitorPanel framework, which System Settings uses |
 
-Both are looked up at runtime. If a macOS update removes them, MonitorBar
-loses that route and says the screen can't be set; nothing else breaks.
+All three are looked up at runtime. If a macOS update removes one, MonitorBar
+loses that route and says the screen can't be set, or drops the HDR switch;
+nothing else breaks.
 
 What is known about HDR, from a Dell G3223Q and a Dell U2520D on macOS 27.2:
 

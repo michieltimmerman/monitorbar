@@ -39,6 +39,21 @@ turns out wrong, correct it in place and keep what was believed before, marked
 11. **The password is macOS's business.** The display override is written
     through `osascript … with administrator privileges`; the shell script
     travels as an argument, never spliced into AppleScript.
+12. **The update check is the only network call.** `Updates.swift`, the
+    release scripts and both workflows are GcloudBar's with the names changed;
+    keep them in step with it rather than letting them drift. A newer release
+    shows in the panel and in Settings; there is no notification.
+13. **Tests never reach the network.** `tests/e2e.sh` points
+    `MONITORBAR_UPDATE_URL` at a file and sets `MONITORBAR_OPEN_DRY_RUN`.
+14. **CI compiles with an older Swift than this Mac.** The `macos-15` runner
+    used Xcode 16.4 (Swift 6.1) on 2026-12-15 and gave up type-checking a
+    `Binding(get:set:)` written inline in a view builder, which Swift 6.4
+    compiles. Bindings and computed labels go in typed helpers outside the
+    builder.
+15. **HDR is switched the way System Settings does it**: the private
+    MonitorPanel framework's display objects (`HDR.swift`), found at runtime.
+    Only a screen macOS reports HDR modes for gets the switch. What HDR is
+    worth is said from the monitor's own reported peak, never measured.
 
 ## Testing without touching the real screens
 
@@ -66,6 +81,18 @@ with a Dell G3223Q on the Mac's HDMI port and a Dell U2520D on USB-C.
 - HDR on: the G3223Q stops answering DDC altogether. The U2520D answers and
   takes contrast and gain writes but ignores backlight writes (m1ddc sees the
   same).
+- `MPDisplayMgr` (MonitorPanel) lists one `MPDisplay` per screen;
+  `hasHDRModes` is true for both Dells and false for the built-in display,
+  and `setPreferHDRModes:` switched the U2520D's HDR off and on (2026-12-17),
+  taking effect within a second. Creating the manager takes 0.1 to 0.2 s.
+  `SLSDisplaySetHDRModeEnabled` also exists but its signature is unknown.
+- A monitor's peak brightness is in the registry whether HDR is on or off:
+  `DisplayAttributes → Luminance → Max`, 16.16 fixed point. G3223Q 604 nits,
+  U2520D 418. `NSScreen`'s potential EDR headroom is that figure over 100,
+  but reads 1 while HDR is off.
+- In HDR the Dells showed ordinary colours too saturated. On the G3223Q the
+  monitor's own "Smart HDR: Desktop" setting cured it; the U2520D locks its
+  colour presets in HDR.
 - Switching HDR on changed the order in which the screens are listed. Screens
   are identified by vendor, model and serial (`Screen.key`), never by position.
 - macOS classed the G3223Q on HDMI as a television and left it out of Night
@@ -84,19 +111,6 @@ with a Dell G3223Q on the Mac's HDMI port and a Dell U2520D on USB-C.
   curve for either Dell, and none exists for the MacBook's slider. Two-point
   interpolation from review figures gave "U2520D 40% ≈ G3223Q 53%", with a
   margin of several points.
-
-12. **The update check is the only network call.** `Updates.swift`, the
-    release scripts and both workflows are GcloudBar's with the names changed;
-    keep them in step with it rather than letting them drift. A newer release
-    shows in the panel and in Settings; there is no notification.
-13. **Tests never reach the network.** `tests/e2e.sh` points
-    `MONITORBAR_UPDATE_URL` at a file and sets `MONITORBAR_OPEN_DRY_RUN`.
-
-14. **CI compiles with an older Swift than this Mac.** The `macos-15` runner
-    used Xcode 16.4 (Swift 6.1) on 2026-12-15 and gave up type-checking a
-    `Binding(get:set:)` written inline in a view builder, which Swift 6.4
-    compiles. Bindings and computed labels go in typed helpers outside the
-    builder.
 
 ## Not built yet
 

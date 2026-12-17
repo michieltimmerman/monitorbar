@@ -168,6 +168,7 @@ private struct ScreenSettings: View {
                     if Control.gains.contains(where: { screen.levels[$0] != nil }) {
                         Button("Reset the colour gains to full") { monitor.resetGains(screen.key) }
                     }
+                    if screen.hdrSwitch { hdr(screen) }
                     if !screen.builtin, screen.vendor != 0 { role(screen) }
                 }
             }
@@ -206,6 +207,40 @@ private struct ScreenSettings: View {
                 Text("The screen ignored that. A monitor in HDR mode often locks this control.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+        }
+    }
+
+    private func hdrBinding(_ screen: Screen) -> Binding<Bool> {
+        Binding<Bool>(
+            get: { () -> Bool in
+                let current = monitor.screens.first { $0.key == screen.key }
+                return current?.hdr ?? false
+            },
+            set: { (on: Bool) in monitor.setHDR(screen.key, on) }
+        )
+    }
+
+    /// What HDR is worth on this screen, from the peak the monitor reports.
+    private func hdrAdvice(_ screen: Screen) -> String {
+        var text = ""
+        if let peak = screen.peakNits {
+            let nits = Int(peak.rounded())
+            text = peak < HDRMode.littleToGainBelow
+                ? "This monitor reports a peak of \(nits) nits, hardly brighter than its ordinary white: HDR adds little here. "
+                : "This monitor reports a peak of \(nits) nits. "
+        }
+        text += "With HDR on, a monitor often locks its own picture settings and can show ordinary colours too saturated. "
+        text += "Brightness is set another way with HDR on than off, so the screen needs match points for each."
+        return text
+    }
+
+    private func hdr(_ screen: Screen) -> some View {
+        Group {
+            Toggle("High Dynamic Range", isOn: hdrBinding(screen))
+            if monitor.hdrRefused.contains(screen.key) {
+                Text("macOS didn't switch it.").font(.caption).foregroundStyle(.secondary)
+            }
+            Text(hdrAdvice(screen)).font(.caption).foregroundStyle(.secondary)
         }
     }
 

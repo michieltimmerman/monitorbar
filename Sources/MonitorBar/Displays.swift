@@ -55,6 +55,10 @@ struct Screen: Identifiable, Equatable {
     var transport: String?
     /// macOS is sending this screen HDR.
     var hdr = false
+    /// macOS can switch HDR on and off for this screen (HDR.swift).
+    var hdrSwitch = false
+    /// The brightest the monitor says it can show, in nits.
+    var peakNits: Double?
     /// macOS treats it as a television (and leaves it out of Night Shift and
     /// True Tone); nil until that is known.
     var television: Bool?
@@ -95,6 +99,9 @@ protocol DisplayBackend: AnyObject {
     /// Which screens macOS treats as a television, by vendor and model ("10ac-4288").
     /// Slow (system_profiler): never on the main thread.
     func televisions() -> [String: Bool]
+    /// Switches HDR for a screen with `hdrSwitch`; false when macOS didn't
+    /// take it. Main thread.
+    func setHDR(_ screen: Screen, _ on: Bool) -> Bool
 }
 
 func makeBackend() -> DisplayBackend {
@@ -131,8 +138,18 @@ private enum DisplayServices {
 final class RealDisplays: DisplayBackend {
     private let services = Locked<[String: CFTypeRef]>([:])
 
+    init() {
+        // macOS's display objects describe the screens as they were.
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { _ in HDRMode.forget() }
+    }
+
+    func setHDR(_ screen: Screen, _ on: Bool) -> Bool { HDRMode.set(screen.displayID, on) }
+
     func discover() -> [Screen] {
         let ports = DDC.ports()
+        let hdr = HDRMode.states()
         var taken = Set<Int>()
         var seen: [String: Int] = [:]
         var found: [String: CFTypeRef] = [:]
@@ -152,12 +169,16 @@ final class RealDisplays: DisplayBackend {
             screen.vendor = vendor
             screen.model = model
             screen.builtin = CGDisplayIsBuiltin(id) != 0
-            screen.hdr = ns.maximumPotentialExtendedDynamicRangeColorComponentValue > 1
+            // What macOS says it sends where it can be switched; else what the
+            // screen can show (the built-in display has no HDR mode to switch).
+            screen.hdrSwitch = hdr[id] != nil
+            screen.hdr = hdr[id] ?? (ns.maximumPotentialExtendedDynamicRangeColorComponentValue > 1)
             if !screen.builtin {
                 let free = ports.indices.filter { !taken.contains($0) && ports[$0].vendor == vendor && ports[$0].model == model }
                 if let i = free.first(where: { ports[$0].serial == serial }) ?? free.first {
                     taken.insert(i)
                     screen.transport = ports[i].transport
+                    screen.peakNits = ports[i].peakNits
                     found[key] = ports[i].service
                 }
             }
@@ -226,6 +247,9 @@ final class FakeDisplays: DisplayBackend {
             var model: Int?
             var transport: String?
             var hdr: Bool?
+            /// macOS can switch HDR for it.
+            var hdrSwitch: Bool?
+            var peakNits: Double?
             var television: Bool?
             var levels: [String: Double]
             /// Controls that answer but ignore being set, as a monitor in HDR
@@ -255,6 +279,8 @@ final class FakeDisplays: DisplayBackend {
             screen.model = item.model ?? 0
             screen.transport = item.transport
             screen.hdr = item.hdr ?? false
+            screen.hdrSwitch = item.hdrSwitch ?? false
+            screen.peakNits = item.peakNits
             screen.roleOverride = Role.override(vendor: screen.vendor, model: screen.model)
             return screen
         }
@@ -275,10 +301,23 @@ final class FakeDisplays: DisplayBackend {
               file.screens[i].levels[control.rawValue] != nil,
               !(file.screens[i].locked ?? []).contains(control.rawValue) else { return false }
         file.screens[i].levels[control.rawValue] = control == .system ? level : (level * 100).rounded() / 100
+        return save(file)
+    }
+
+    private func save(_ file: File) -> Bool {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         guard let data = try? encoder.encode(file) else { return false }
         return (try? data.write(to: URL(fileURLWithPath: path), options: .atomic)) != nil
+    }
+
+    func setHDR(_ screen: Screen, _ on: Bool) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard var file = load(), let i = file.screens.firstIndex(where: { $0.key == screen.key }),
+              file.screens[i].hdrSwitch == true else { return false }
+        file.screens[i].hdr = on
+        return save(file)
     }
 
     func televisions() -> [String: Bool] {
